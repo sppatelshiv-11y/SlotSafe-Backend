@@ -16,15 +16,37 @@ const serviceSchema = new Schema({
 const workerSchema = new Schema({
   user: ref('User', { unique: true }),
   services: [{ type: Schema.Types.ObjectId, ref: 'Service' }],
-  city: { type: String, required: true }
+  city: { type: String, required: true },
+  // Existing administrator-provisioned profiles remain approved; new public applications explicitly start PENDING.
+  approvalStatus: { type: String, enum: ['PENDING','APPROVED','REJECTED'], default: 'APPROVED', required: true },
+  reviewedAt: { type: Date, default: null },
+  reviewedBy: ref('User', { required: false, default: null }),
+  approvalMethod: {type:String,enum:['MANUAL','AUTO'],default:'MANUAL'},
+  phone: {type:String,default:null},
+  emailVerifiedAt: {type:Date,default:null},
+  phoneVerifiedAt: {type:Date,default:null},
+  revision: {type:Number,default:0}
 }, { timestamps: true });
 workerSchema.index({ services: 1, city: 1 });
+workerSchema.index({ approvalStatus: 1, createdAt: -1, _id: -1 });
+// Unverified duplicate phones are a review signal, never an automatic rejection.
+workerSchema.index({phone:1});
+const serviceRequestSchema = new Schema({
+  worker:ref('User'),
+  services:[{type:Schema.Types.ObjectId,ref:'Service'}],
+  status:{type:String,enum:['PENDING','APPROVED','REJECTED'],default:'PENDING',required:true},
+  reviewedAt:{type:Date,default:null},
+  reviewedBy:ref('User',{required:false,default:null})
+},{timestamps:true});
+serviceRequestSchema.index({worker:1},{unique:true,partialFilterExpression:{status:'PENDING'}});
+serviceRequestSchema.index({status:1,createdAt:-1,_id:-1});
 const slotSchema = new Schema({
   worker: ref('User'),
   service: ref('Service'),
   startsAt: { type: Date, required: true },
   endsAt: { type: Date, required: true },
-  activeBooking: ref('Booking', { required: false, default: null })
+  activeBooking: ref('Booking', { required: false, default: null }),
+  closed: {type:Boolean,default:false}
 }, { timestamps: true });
 slotSchema.index({ worker: 1, startsAt: 1 }, { unique: true });
 slotSchema.index({ service: 1, startsAt: 1 });
@@ -54,6 +76,6 @@ const outboxSchema = new Schema({
 outboxSchema.index({ sentAt: 1, nextAttemptAt: 1, lockUntil: 1 });
 module.exports = {
   User: model('User', userSchema), Service: model('Service', serviceSchema),
-  Worker: model('Worker', workerSchema), Slot: model('Slot', slotSchema),
+  Worker: model('Worker', workerSchema), ServiceRequest:model('ServiceRequest',serviceRequestSchema), Slot: model('Slot', slotSchema),
   Booking: model('Booking', bookingSchema), Outbox: model('Outbox', outboxSchema)
 };

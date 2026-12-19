@@ -26,6 +26,7 @@ async function expireInTx(booking,now,session) {
 async function availableSlot(id,session,now) {
   const slot = await Slot.findById(id).session(session);
   if (!slot) fail(404,'SLOT_NOT_FOUND','Slot not found');
+  if (slot.closed) fail(409,'SLOT_UNAVAILABLE','This slot is closed');
   if (slot.startsAt <= now) fail(409,'SLOT_PAST','Slot is no longer bookable');
   if (slot.activeBooking) {
     const existing = await Booking.findById(slot.activeBooking).session(session);
@@ -37,7 +38,7 @@ async function availableSlot(id,session,now) {
   return {slot,service};
 }
 async function claim(slotId,bookingId,session) {
-  const updated = await Slot.updateOne({_id:slotId,activeBooking:null},{$set:{activeBooking:bookingId}},{session});
+  const updated = await Slot.updateOne({_id:slotId,activeBooking:null,closed:{$ne:true}},{$set:{activeBooking:bookingId}},{session});
   if (updated.modifiedCount !== 1) fail(409,'SLOT_UNAVAILABLE','Slot is already booked');
 }
 function replay(existing,slotId) {

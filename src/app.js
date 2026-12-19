@@ -25,7 +25,14 @@ function createApp(cfg, suppliedCache) {
   app.use((req,res,next)=>req.path.startsWith('/docs')?helmet({contentSecurityPolicy:false})(req,res,next):helmet()(req,res,next));
   if(cfg.corsOrigins.length) app.use(cors({origin:cfg.corsOrigins,exposedHeaders:['X-Cache','X-Request-ID']}));
   app.use(express.json({limit:'32kb'}));
-  app.get('/',(req,res)=>res.json({name:'SlotSafe',version:'1.0.0',docs:'/docs',health:'/api/health'}));
+  // Production serves the compiled React app and API from the same origin.
+  const clientDir=path.join(__dirname,'../frontend/dist');
+  const clientIndex=path.join(clientDir,'index.html');
+  app.use(express.static(clientDir,{index:false}));
+  app.get('/',(req,res)=>{
+    if(fs.existsSync(clientIndex)) return res.set('Cache-Control','no-cache').sendFile(clientIndex);
+    res.json({name:'SlotSafe',version:'1.0.0',docs:'/docs',health:'/api/health'});
+  });
   app.get('/api/health',(req,res)=>res.json({status:'ok'}));
   app.get('/api/ready',async(req,res)=>{
     const db=mongoose.connection.readyState===1;

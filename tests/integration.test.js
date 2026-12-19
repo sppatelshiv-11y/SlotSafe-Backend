@@ -193,3 +193,25 @@ describe('Booking correctness',()=>{
     expect(await dispatchBatch(async()=>{})).toBe(1);expect(await dispatchBatch(async()=>{})).toBe(0);
   });
 });
+
+describe('Website API support',()=>{
+  test('only admin can list inactive services',async()=>{
+    const inactive=await Service.create({name:'Inactive demo service',description:'Unavailable service',pricePaise:100,active:false});
+    try{
+      expect((await request(app).get('/api/admin/services')).status).toBe(401);
+      expect((await request(app).get('/api/admin/services').set('Authorization',token('alice'))).status).toBe(403);
+      const result=await request(app).get('/api/admin/services').set('Authorization',token('admin'));
+      expect(result.status).toBe(200);
+      expect(result.body.items.some(s=>s._id===String(inactive._id)&&s.active===false)).toBe(true);
+    }finally{await Service.deleteOne({_id:inactive._id})}
+  });
+  test('booking list and detail include authorized appointment display data',async()=>{
+    const slot=await slotAt(),b=(await book(slot)).body.booking;
+    const list=await request(app).get('/api/bookings').set('Authorization',token('alice'));
+    expect(list.status).toBe(200);expect(list.body.items[0]).toMatchObject({id:b.id,serviceName:service.name,workerName:worker.name,customerName:alice.name,startsAt:slot.startsAt.toISOString(),endsAt:slot.endsAt.toISOString()});
+    const detail=await request(app).get('/api/bookings/'+b.id).set('Authorization',token('alice'));
+    expect(detail.body).toMatchObject(list.body.items[0]);
+    expect(detail.body.idempotencyKey).toBeUndefined();
+    expect(detail.body.passwordHash).toBeUndefined();
+  });
+});

@@ -3,3 +3,5 @@ node_modules/
 coverage/
 benchmark-results*.json
 *.log
+frontend/dist/
+frontend/node_modules/
