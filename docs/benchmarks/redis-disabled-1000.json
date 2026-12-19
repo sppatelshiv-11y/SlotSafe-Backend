@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-19T05:00:58.580Z",
+  "base": "http://localhost:5000/api",
+  "reads": {
+    "requests": 1000,
+    "statuses": {
+      "200": 1000
+    },
+    "cache": {
+      "BYPASS": 1000
+    },
+    "p50Ms": 8.05,
+    "p95Ms": 15.46,
+    "wallMs": 9026.38,
+    "requestsPerSecond": 110.79
+  }
+}

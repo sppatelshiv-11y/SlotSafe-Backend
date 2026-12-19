@@ -1,0 +1,38 @@
+{
+  "name": "slotsafe",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Concurrency-safe service booking backend",
+  "main": "src/server.js",
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "worker": "node src/worker.js",
+    "seed": "node scripts/seed.js",
+    "test": "jest --runInBand",
+    "test:unit": "jest --runInBand tests/unit.test.js",
+    "test:integration": "jest --runInBand tests/integration.test.js",
+    "benchmark": "node scripts/benchmark.js",
+    "check": "node scripts/check.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "bullmq": "^5.58.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.6.1",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.1",
+    "helmet": "^8.1.0",
+    "ioredis": "^5.6.1",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.18.0",
+    "pino": "^9.9.0",
+    "pino-http": "^10.5.0",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.8.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {"jest": "^29.7.0", "supertest": "^7.1.4"},
+  "jest": {"testEnvironment": "node", "testTimeout": 60000}
+}

@@ -1,0 +1,67 @@
+services:
+  mongo:
+    image: mongo:7
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'try { if (!rs.status().ok) quit(1); } catch(e) { try { rs.initiate({_id:\"rs0\",members:[{_id:0,host:\"mongo:27017\"}]}); } catch(e) {} } if (!db.hello().isWritablePrimary) quit(1);'"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build: .
+    init: true
+    env_file: .env
+    ports:
+      - "127.0.0.1:5000:5000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5000/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  worker:
+    build: .
+    init: true
+    env_file: .env
+    command: ["npm","run","worker"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  test:
+    profiles: ["test"]
+    build:
+      context: .
+      target: test
+    env_file: .env
+    environment:
+      TEST_MONGO_URI: mongodb://mongo:27017/slotsafe_test?replicaSet=rs0
+      TEST_REDIS_URL: redis://redis:6379
+      NODE_ENV: test
+    command: ["npm","test"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+volumes:
+  mongo-data:
+  redis-data:

@@ -1,0 +1,22 @@
+const {config}=require('../src/config');
+const {passwordAllowed,publicUser}=require('../src/services/auth');
+const {canRead,publicBooking}=require('../src/services/bookings');
+const {objectId}=require('../src/middleware');
+const {ApiError}=require('../src/errors');
+const env={JWT_SECRET:'x'.repeat(32),MONGO_URI:'mongodb://localhost/db'};
+describe('Configuration and core helpers',()=>{
+  test('requires a strong JWT secret',()=>expect(()=>config({...env,JWT_SECRET:'short'})).toThrow('JWT_SECRET'));
+  test('requires MongoDB URI',()=>expect(()=>config({JWT_SECRET:env.JWT_SECRET})).toThrow('MONGO_URI'));
+  test('rejects invalid port',()=>expect(()=>config({...env,PORT:'70000'})).toThrow('PORT'));
+  test('rejects invalid hold duration',()=>expect(()=>config({...env,HOLD_SECONDS:'0'})).toThrow('HOLD_SECONDS'));
+  test('default hold is five minutes',()=>expect(config(env).holdSeconds).toBe(300));
+  test('rejects malformed IDs',()=>expect(objectId.safeParse('bad').success).toBe(false));
+  test('accepts ObjectId hex',()=>expect(objectId.safeParse('507f1f77bcf86cd799439011').success).toBe(true));
+  test('bcrypt byte limit respects unicode',()=>expect(passwordAllowed('😀'.repeat(19))).toBe(false));
+  test('public user strips secrets',()=>expect(publicUser({_id:'1',name:'A',email:'a@b.test',role:'customer',passwordHash:'secret'})).not.toHaveProperty('passwordHash'));
+  test('customer may read own booking only',()=>{expect(canRead({customer:'a'},{_id:'a',role:'customer'})).toBe(true);expect(canRead({customer:'a'},{_id:'b',role:'customer'})).toBe(false);});
+  test('worker may read assigned booking only',()=>{expect(canRead({worker:'a'},{_id:'a',role:'worker'})).toBe(true);expect(canRead({worker:'a'},{_id:'b',role:'worker'})).toBe(false);});
+  test('admin may read any booking',()=>expect(canRead({customer:'a'},{_id:'b',role:'admin'})).toBe(true));
+  test('booking output excludes idempotency key',()=>expect(publicBooking({_id:'a',customer:'b',worker:'c',service:'d',slot:'e',idempotencyKey:'secret'})).not.toHaveProperty('idempotencyKey'));
+  test('typed errors carry HTTP status',()=>expect(new ApiError(409,'CONFLICT','Conflict').status).toBe(409));
+});

@@ -1,0 +1,43 @@
+const express=require('express');
+const helmet=require('helmet');
+const cors=require('cors');
+const pino=require('pino');
+const pinoHttp=require('pino-http');
+const {randomUUID}=require('crypto');
+const mongoose=require('mongoose');
+const swaggerUi=require('swagger-ui-express');
+const YAML=require('yaml');
+const fs=require('fs');
+const path=require('path');
+const {routes}=require('./routes');
+const {makeCache}=require('./services/cache');
+const {errorHandler}=require('./middleware');
+
+function createApp(cfg, suppliedCache) {
+  const app=express();
+  const logger=pino({level:cfg.logLevel,redact:['req.headers.authorization','req.headers.cookie','res.headers.set-cookie']});
+  const cache=suppliedCache||makeCache(cfg,logger);
+  app.locals.cache=cache;
+  app.locals.logger=logger;
+  app.disable('x-powered-by'); app.set('trust proxy',cfg.trustProxy);
+  app.use(pinoHttp({logger,genReqId:(req,res)=>{const id=randomUUID();res.setHeader('X-Request-ID',id);return id;}}));
+  // Swagger UI requires inline style/script assets; keep CSP enabled for API responses.
+  app.use((req,res,next)=>req.path.startsWith('/docs')?helmet({contentSecurityPolicy:false})(req,res,next):helmet()(req,res,next));
+  if(cfg.corsOrigins.length) app.use(cors({origin:cfg.corsOrigins,exposedHeaders:['X-Cache','X-Request-ID']}));
+  app.use(express.json({limit:'32kb'}));
+  app.get('/',(req,res)=>res.json({name:'SlotSafe',version:'1.0.0',docs:'/docs',health:'/api/health'}));
+  app.get('/api/health',(req,res)=>res.json({status:'ok'}));
+  app.get('/api/ready',async(req,res)=>{
+    const db=mongoose.connection.readyState===1;
+    const redis=cache.redis?.status==='ready';
+    res.status(db?200:503).json({status:db?'ready':'unavailable',database:db?'connected':'disconnected',cache:redis?'connected':'degraded'});
+  });
+  const spec=YAML.parse(fs.readFileSync(path.join(__dirname,'../docs/openapi.yaml'),'utf8'));
+  app.get('/openapi.json',(req,res)=>res.json(spec));
+  app.use('/docs',swaggerUi.serve,swaggerUi.setup(spec,{customSiteTitle:'SlotSafe API',swaggerOptions:{persistAuthorization:false}}));
+  app.use('/api',routes(cfg,cache));
+  app.use((req,res)=>res.status(404).json({error:{code:'NOT_FOUND',message:'Route not found',requestId:req.id}}));
+  app.use(errorHandler);
+  return app;
+}
+module.exports={createApp};

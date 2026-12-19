@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-18T20:17:53.292Z",
+  "base": "http://127.0.0.1:5050/api",
+  "booking": {
+    "requests": 100,
+    "statuses": {
+      "201": 1,
+      "409": 99
+    },
+    "cache": {},
+    "p50Ms": 1630.05,
+    "p95Ms": 1764.89,
+    "wallMs": 1783.46,
+    "requestsPerSecond": 56.07,
+    "successfulCreates": 1,
+    "conflicts": 99,
+    "unexpected": 0,
+    "passed": true
+  },
+  "reads": {
+    "requests": 100,
+    "statuses": {
+      "200": 100
+    },
+    "cache": {
+      "HIT": 100
+    },
+    "p50Ms": 1.73,
+    "p95Ms": 4.21,
+    "wallMs": 223.8,
+    "requestsPerSecond": 446.84
+  }
+}
