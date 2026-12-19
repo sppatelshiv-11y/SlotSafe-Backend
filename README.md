@@ -1,3 +1,21 @@
+## Live Demo
+
+- Swagger API: https://slotsafe-backend.onrender.com/docs
+- Health Check: https://slotsafe-backend.onrender.com/api/ready
+
+## Verified Performance Results
+
+- 100 concurrent booking requests: 1 successful, 99 expected conflicts.
+- Zero unexpected errors in the concurrency benchmark.
+- 48/48 automated tests passed locally.
+- Redis reduced p95 latency from 15.46 ms to 3.49 ms (77.4%)
+  in a 1,000-request local warm-cache benchmark.
+- API deployed on Render with MongoDB Atlas and managed Redis.
+
+## Demo Limitations
+
+The free cloud instance may sleep when idle. Background workers
+were tested locally. Demo booking slots expire and need replenishment.
 # SlotSafe — Concurrent Service Booking Backend
 
 A backend-focused software engineering portfolio project for booking one-hour home-service appointments. Built with Node.js, Express, MongoDB, Redis, BullMQ, Jest and Docker.
