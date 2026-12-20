@@ -47,7 +47,7 @@ function errorHandler(err,req,res,next) {
     status=400; code='VALIDATION_ERROR'; message='Invalid request data';
   }
   if (err.type === 'entity.too.large') { status=413; code='PAYLOAD_TOO_LARGE'; message='Request too large'; }
-  if (status >= 500) req.log?.error({err},'Request failed');
+  if (status >= 500) req.log?.error({errorName:err.name,errorCode:code},'Request failed');
   res.status(status).json({ error: { code, message, ...(err.details ? {details:err.details}:{}), requestId:req.id } });
 }
 module.exports = { validate, objectId, page, idParam, authenticate, roles, errorHandler };

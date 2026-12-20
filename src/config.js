@@ -23,7 +23,15 @@ function config(env = process.env) {
     trustProxy: env.TRUST_PROXY === '1' ? 1 : false,
     authLimit: integer('AUTH_RATE_LIMIT', 30, 1, 100000),
     logLevel: env.LOG_LEVEL || 'info',
-    environment: env.NODE_ENV || 'development'
+    environment: env.NODE_ENV || 'development',
+    integrations:{
+      resendKey:env.RESEND_API_KEY||'', emailFrom:env.EMAIL_FROM||'',
+      twilioKey:env.TWILIO_API_KEY||'',twilioSecret:env.TWILIO_API_SECRET||'',twilioService:env.TWILIO_VERIFY_SERVICE_SID||'',
+      razorpayKey:env.RAZORPAY_KEY_ID||'',razorpaySecret:env.RAZORPAY_KEY_SECRET||'',
+      notifications:env.EMAIL_NOTIFICATIONS==='true',
+      requireWorkerVerification:env.REQUIRE_WORKER_VERIFICATION==='true',
+      inlineMaintenance:env.INLINE_MAINTENANCE==='true'
+    }
   };
 }
 module.exports = { config };

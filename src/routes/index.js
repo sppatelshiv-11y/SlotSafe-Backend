@@ -1,7 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const { rateLimit } = require('express-rate-limit');
-const { User, Service, Worker, Slot, Booking } = require('../models');
+const { User, Service, Worker, Slot, Booking, Review } = require('../models');
 const { tx } = require('../db');
 const { validate, objectId, page, idParam, authenticate, roles } = require('../middleware');
 const { fail } = require('../errors');
@@ -10,6 +10,8 @@ const bookings = require('../services/bookings');
 const {profileRisk,duplicatePhones,verificationAvailable} = require('../services/verification');
 const {mountWorkerManagement} = require('./worker-management');
 const {mountAssistant} = require('./assistant');
+const {mountReliability} = require('./reliability');
+const {record}=require('../services/audit');
 
 const email = z.string().email().max(254).transform(v=>v.toLowerCase());
 const password = z.string().min(8).max(72);
@@ -46,7 +48,7 @@ async function bookingDetails(items) {
 // Missing status is a legacy profile created through trusted admin provisioning.
 const approvedFilter = { $or:[{approvalStatus:'APPROVED'},{approvalStatus:{$exists:false}}] };
 const profileView = p => ({ _id:p._id,user:p.user,city:p.city,services:p.services,
-  approvalStatus:p.approvalStatus||'APPROVED',createdAt:p.createdAt,reviewedAt:p.reviewedAt||null });
+  approvalStatus:p.approvalStatus||'APPROVED',createdAt:p.createdAt,reviewedAt:p.reviewedAt||null,experienceYears:p.experienceYears||0,bio:p.bio||'' });
 async function createWorkerAccount(input,status) {
   const {city,services,phone,...userDetails}=input;
   const unique=[...new Set(services)];
@@ -86,12 +88,11 @@ function routes(cfg,cache) {
     res.json(s);
   });
   api.post('/services',protect,admin,validate(serviceInput.strict()),async(req,res)=>{
-    const service=await Service.create(req.validated.body);
+    const service=await tx(async session=>{const [created]=await Service.create([req.validated.body],{session});await record(req.user._id,'service.create',created._id,{},session);return created;});
     await cache.invalidateServices(); res.status(201).json(service);
   });
   api.patch('/services/:id',protect,admin,validate(idParam,'params'),validate(serviceInput.extend({active:z.boolean()}).partial().strict().refine(v=>Object.keys(v).length>0,'At least one field required')),async(req,res)=>{
-    const service=await Service.findByIdAndUpdate(req.validated.params.id,{$set:req.validated.body},{new:true,runValidators:true});
-    if(!service) fail(404,'SERVICE_NOT_FOUND','Service not found');
+    const service=await tx(async session=>{const result=await Service.findByIdAndUpdate(req.validated.params.id,{$set:req.validated.body},{new:true,runValidators:true,session});if(!result)fail(404,'SERVICE_NOT_FOUND','Service not found');await record(req.user._id,'service.update',result._id,{fields:Object.keys(req.validated.body)},session);return result;});
     await cache.invalidateServices(); res.json(service);
   });
   api.get('/workers',validate(page.extend({service:objectId.optional(),city:z.string().trim().max(100).optional()}),'query'),async(req,res)=>{
@@ -103,13 +104,15 @@ function routes(cfg,cache) {
     const result=await pagination(Worker,filter,q,'-__v');
     const users=await User.find({_id:{$in:result.items.map(w=>w.user)},active:true}).select('name').lean();
     const names=new Map(users.map(u=>[String(u._id),u.name]));
-    result.items=result.items.filter(w=>names.has(String(w.user))).map(w=>({_id:w._id,user:w.user,city:w.city,services:w.services,name:names.get(String(w.user))}));
+    const ratings=await Review.aggregate([{$match:{worker:{$in:result.items.map(w=>w.user)}}},{$group:{_id:'$worker',rating:{$avg:'$rating'},reviews:{$sum:1}}}]);
+    const byRating=new Map(ratings.map(r=>[String(r._id),r]));
+    result.items=result.items.filter(w=>names.has(String(w.user))).map(w=>({_id:w._id,user:w.user,city:w.city,services:w.services,name:names.get(String(w.user)),experienceYears:w.experienceYears||0,bio:w.bio||'',rating:byRating.get(String(w.user))?.rating||null,reviews:byRating.get(String(w.user))?.reviews||0}));
     res.json(result);
   });
   api.get('/workers/me',protect,worker,async(req,res)=>{
     const profile=await Worker.findOne({user:req.user._id}).lean();
     if(!profile) fail(404,'WORKER_PROFILE_NOT_FOUND','Worker profile not found');
-    res.json({...profileView(profile),phone:profile.phone||null,emailVerified:Boolean(profile.emailVerifiedAt),phoneVerified:Boolean(profile.phoneVerifiedAt),verificationAvailable:verificationAvailable(),risk:profileRisk(profile,req.user.email,(await duplicatePhones([profile])).has(profile.phone))});
+    res.json({...profileView(profile),phone:profile.phone||null,emailVerified:Boolean(profile.emailVerifiedAt),phoneVerified:Boolean(profile.phoneVerifiedAt),verificationAvailable:verificationAvailable(cfg),risk:profileRisk(profile,req.user.email,(await duplicatePhones([profile])).has(profile.phone))});
   });
   // Kept for backwards compatibility with existing trusted admin integrations.
   api.post('/workers',protect,admin,validate(workerInput),async(req,res)=>{
@@ -136,6 +139,7 @@ function routes(cfg,cache) {
       if(!current) fail(404,'WORKER_PROFILE_NOT_FOUND','Worker profile not found');
       if(current.approvalStatus!=='PENDING') fail(409,'ALREADY_REVIEWED','This application has already been reviewed');
       if(decision==='APPROVED'){
+        if(cfg.integrations?.requireWorkerVerification&&(!current.emailVerifiedAt||!current.phoneVerifiedAt))fail(409,'VERIFICATION_REQUIRED','Worker must verify email and phone before approval');
         const count=await Service.countDocuments({_id:{$in:current.services},active:true}).session(session);
         if(count!==current.services.length) fail(409,'INVALID_SERVICE','An assigned service is no longer active; reactivate it or reject the application');
       }
@@ -144,6 +148,7 @@ function routes(cfg,cache) {
         approvalStatus:decision,reviewedAt:new Date(),reviewedBy:req.user._id
       }},{session,new:true,runValidators:true});
       if(!result) fail(409,'ALREADY_REVIEWED','This application has already been reviewed');
+      await record(req.user._id,'worker.review',id,{decision},session);
       return profileView(result);
     });
     res.json(profile);
@@ -225,6 +230,7 @@ function routes(cfg,cache) {
   });
   mountWorkerManagement(api,cfg,cache,{protect,admin,worker});
   mountAssistant(api,cfg,cache,{protect,customer});
+  mountReliability(api,cfg,{protect,admin,worker,customer});
   return api;
 }
 module.exports={routes};

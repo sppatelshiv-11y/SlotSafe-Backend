@@ -18,5 +18,5 @@ async function duplicatePhones(profiles){
   const duplicates=await Worker.aggregate([{$match:{phone:{$in:phones}}},{$group:{_id:'$phone',count:{$sum:1}}},{$match:{count:{$gt:1}}}]);
   return new Set(duplicates.map(d=>d._id));
 }
-const verificationAvailable=()=>false;
+const verificationAvailable=cfg=>{const c=require('./providers').capabilities(cfg||{});return c.email||c.sms;};
 module.exports={profileRisk,duplicatePhones,verificationAvailable};

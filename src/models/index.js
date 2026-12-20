@@ -5,7 +5,10 @@ const userSchema = new Schema({
   email: { type: String, required: true, unique: true, lowercase: true },
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: ['customer','worker','admin'], default: 'customer' },
-  active: { type: Boolean, default: true }
+  active: { type: Boolean, default: true },
+  emailVerifiedAt:{type:Date,default:null},
+  phone:{type:String,default:null},
+  phoneVerifiedAt:{type:Date,default:null}
 }, { timestamps: true });
 const serviceSchema = new Schema({
   name: { type: String, required: true, unique: true },
@@ -25,7 +28,9 @@ const workerSchema = new Schema({
   phone: {type:String,default:null},
   emailVerifiedAt: {type:Date,default:null},
   phoneVerifiedAt: {type:Date,default:null},
-  revision: {type:Number,default:0}
+  revision: {type:Number,default:0},
+  experienceYears:{type:Number,min:0,max:60,default:0},
+  bio:{type:String,maxlength:500,default:''}
 }, { timestamps: true });
 workerSchema.index({ services: 1, city: 1 });
 workerSchema.index({ approvalStatus: 1, createdAt: -1, _id: -1 });
@@ -56,7 +61,8 @@ const bookingSchema = new Schema({
   pricePaise: { type: Number, required: true },
   status: { type: String, enum: ['HELD','CONFIRMED','CANCELLED','EXPIRED','COMPLETED'], required: true },
   expiresAt: { type: Date, default: null },
-  idempotencyKey: { type: String, required: true, select: false }
+  idempotencyKey: { type: String, required: true, select: false },
+  paymentRevision:{type:Number,default:0,select:false}
 }, { timestamps: true });
 bookingSchema.index({ customer: 1, idempotencyKey: 1 }, { unique: true });
 bookingSchema.index({ status: 1, expiresAt: 1 });
@@ -74,7 +80,28 @@ const outboxSchema = new Schema({
   nextAttemptAt: { type: Date, default: Date.now }
 }, { timestamps: true });
 outboxSchema.index({ sentAt: 1, nextAttemptAt: 1, lockUntil: 1 });
+const otpSchema=new Schema({
+  user:ref('User'), channel:{type:String,enum:['email','sms'],required:true},
+  target:{type:String,required:true,select:false}, nonce:{type:String,required:true},
+  digest:{type:String,select:false}, providerSid:{type:String,select:false},
+  expiresAt:{type:Date,required:true}, attempts:{type:Number,default:0},
+  ready:{type:Boolean,default:false}, consumed:{type:Boolean,default:false}
+},{timestamps:true});
+otpSchema.index({user:1,channel:1},{unique:true});
+otpSchema.index({expiresAt:1},{expireAfterSeconds:0});
+const throttleSchema=new Schema({_id:String,expiresAt:{type:Date,required:true}});
+throttleSchema.index({expiresAt:1},{expireAfterSeconds:0});
+const auditSchema=new Schema({actor:ref('User'),action:{type:String,required:true},target:{type:String,required:true},details:{type:Schema.Types.Mixed,default:{}}},{timestamps:true});
+auditSchema.index({createdAt:-1});
+const reviewSchema=new Schema({booking:ref('Booking',{unique:true}),customer:ref('User'),worker:ref('User'),service:ref('Service'),rating:{type:Number,min:1,max:5,required:true},comment:{type:String,maxlength:500,default:''}},{timestamps:true});
+reviewSchema.index({worker:1,createdAt:-1});
+const paymentSchema=new Schema({booking:ref('Booking',{unique:true}),customer:ref('User'),amount:{type:Number,required:true},currency:{type:String,default:'INR'},mode:{type:String,default:'TEST'},status:{type:String,enum:['CREATING','READY','PAID','REVIEW','ERROR'],required:true},orderId:{type:String,default:null},paymentId:{type:String,default:null},lockUntil:{type:Date,default:null},lockToken:{type:String,default:null},verifiedAt:{type:Date,default:null}},{timestamps:true});
+paymentSchema.index({orderId:1},{unique:true,partialFilterExpression:{orderId:{$type:'string'}}});
+paymentSchema.index({paymentId:1},{unique:true,partialFilterExpression:{paymentId:{$type:'string'}}});
+const maintenanceSchema=new Schema({_id:String,lastSuccess:{type:Date},lastFailure:{type:Date},expired:{type:Number,default:0},dispatched:{type:Number,default:0}});
 module.exports = {
+  OtpChallenge:model('OtpChallenge',otpSchema),OtpThrottle:model('OtpThrottle',throttleSchema),
+  Audit:model('Audit',auditSchema), Review:model('Review',reviewSchema),TestPayment:model('TestPayment',paymentSchema),Maintenance:model('Maintenance',maintenanceSchema),
   User: model('User', userSchema), Service: model('Service', serviceSchema),
   Worker: model('Worker', workerSchema), ServiceRequest:model('ServiceRequest',serviceRequestSchema), Slot: model('Slot', slotSchema),
   Booking: model('Booking', bookingSchema), Outbox: model('Outbox', outboxSchema)

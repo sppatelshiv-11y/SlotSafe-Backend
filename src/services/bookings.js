@@ -1,4 +1,4 @@
-const { Slot, Booking, Service, Worker, User, Outbox } = require('../models');
+const { Slot, Booking, Service, Worker, User, Outbox, TestPayment } = require('../models');
 const { tx } = require('../db');
 const { fail } = require('../errors');
 const same = (a,b) => String(a) === String(b);
@@ -96,6 +96,7 @@ async function transition(id,user,action) {
       if (slot.startsAt<=now) fail(409,'INVALID_STATE','Booking has already started');
       b.status='CANCELLED';
       await release(b,session);
+      await TestPayment.updateOne({booking:b._id,status:{$in:['READY','PAID']}},{$set:{status:'REVIEW'}},{session});
     } else if (action==='complete') {
       if (user.role!=='worker' || !same(b.worker,user._id)) fail(403,'FORBIDDEN','Only the assigned worker may complete');
       if (b.status==='COMPLETED') return publicBooking(b);

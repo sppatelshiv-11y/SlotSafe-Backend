@@ -4,8 +4,7 @@ const {Queue,Worker}=require('bullmq');
 const pino=require('pino');
 const {config}=require('./config');
 const {connectDB}=require('./db');
-const {expireBatch}=require('./services/bookings');
-const {dispatchBatch}=require('./services/outbox');
+const {runTask}=require('./services/maintenance');
 
 async function main(){
   const cfg=config(),logger=pino({level:cfg.logLevel});
@@ -14,8 +13,7 @@ async function main(){
   redis.on('error',err=>logger.warn({error:err.message},'Queue Redis error'));
   const queue=new Queue(cfg.queueName,{connection:redis});
   const worker=new Worker(cfg.queueName,async job=>{
-    if(job.name==='expire') return expireBatch(100);
-    if(job.name==='notify') return dispatchBatch(async event=>logger.info(event,'DEMO notification'),100);
+    if(['expire','notify'].includes(job.name)) return runTask(job.name,cfg,logger);
     throw new Error('Unknown job');
   },{connection:redis,concurrency:2});
   worker.on('error',err=>logger.error({err},'Worker error'));

@@ -3,6 +3,7 @@ const {User,Worker,Service,Slot,ServiceRequest}=require('../models');
 const {tx}=require('../db');
 const {validate,objectId,idParam,page}=require('../middleware');
 const {fail}=require('../errors');
+const {record}=require('../services/audit');
 const approved={$or:[{approvalStatus:'APPROVED'},{approvalStatus:{$exists:false}}]};
 async function lockProfile(user,session){
   const p=await Worker.findOneAndUpdate({user,...approved},{$inc:{revision:1}},{session,new:true});
@@ -15,7 +16,7 @@ async function checkServices(ids,session){
 }
 const idsSchema=z.object({services:z.array(objectId).min(1).max(30)}).strict();
 const decisionSchema=z.object({decision:z.enum(['APPROVED','REJECTED'])}).strict();
-const profileSchema=z.object({city:z.string().trim().min(2).max(100),name:z.string().trim().min(2).max(100)}).partial().strict().refine(v=>Object.keys(v).length>0);
+const profileSchema=z.object({city:z.string().trim().min(2).max(100),name:z.string().trim().min(2).max(100),experienceYears:z.number().int().min(0).max(60),bio:z.string().trim().max(500)}).partial().strict().refine(v=>Object.keys(v).length>0);
 async function listRequests(filter,p,limit,includeUsers=false){
   const [items,total]=await Promise.all([ServiceRequest.find(filter).sort({createdAt:-1,_id:-1}).skip((p-1)*limit).limit(limit).select('-__v').lean(),ServiceRequest.countDocuments(filter)]);
   const services=await Service.find({_id:{$in:items.flatMap(r=>r.services)}}).select('name active').lean();
@@ -26,10 +27,10 @@ async function listRequests(filter,p,limit,includeUsers=false){
 }
 function mountWorkerManagement(api,cfg,cache,{protect,admin,worker}){
   api.patch('/workers/me/profile',protect,worker,validate(profileSchema),async(req,res)=>{
-    const {city,name}=req.validated.body;
+    const {city,name,experienceYears,bio}=req.validated.body;
     await tx(async session=>{
       const p=await lockProfile(req.user._id,session);
-      if(city){p.city=city;await p.save({session});}
+      if(city)p.city=city;if(experienceYears!==undefined)p.experienceYears=experienceYears;if(bio!==undefined)p.bio=bio;await p.save({session});
       if(name)await User.updateOne({_id:req.user._id,role:'worker'},{$set:{name}},{session,runValidators:true});
     });
     res.json({updated:true});
@@ -79,7 +80,7 @@ function mountWorkerManagement(api,cfg,cache,{protect,admin,worker}){
         p.services=combined;await p.save({session});
       }
       const reviewed=await ServiceRequest.findOneAndUpdate({_id:id,status:'PENDING'},{$set:{status:decision,reviewedBy:req.user._id,reviewedAt:new Date()}},{session,new:true});
-      if(!reviewed)fail(409,'ALREADY_REVIEWED','Request has been reviewed');return reviewed;
+      if(!reviewed)fail(409,'ALREADY_REVIEWED','Request has been reviewed');await record(req.user._id,'service-request.review',id,{decision},session);return reviewed;
     });
     res.json(result);
   });
