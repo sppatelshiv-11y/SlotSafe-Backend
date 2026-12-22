@@ -1,22 +1,32 @@
-## Live Demo
+<div align="center">
 
-- Swagger API: https://slotsafe-backend.onrender.com/docs
-- Health Check: https://slotsafe-backend.onrender.com/api/ready
-
-## Verified Performance Results
-
-- 100 concurrent booking requests: 1 successful, 99 expected conflicts.
-- Zero unexpected errors in the concurrency benchmark.
-- 48/48 automated tests passed locally.
-- Redis reduced p95 latency from 15.46 ms to 3.49 ms (77.4%)
-  in a 1,000-request local warm-cache benchmark.
-- API deployed on Render with MongoDB Atlas and managed Redis.
-
-## Demo Limitations
-
-The free cloud instance may sleep when idle. Background workers
-were tested locally. Demo booking slots expire and need replenishment.
 # SlotSafe — Concurrent Service Booking Backend
+
+**Reliable appointment booking under concurrent requests.**
+
+Node.js • Express • MongoDB • Redis • BullMQ • Docker
+
+[Swagger API demo](https://slotsafe-backend.onrender.com/docs) · [Health check](https://slotsafe-backend.onrender.com/api/ready) · [Architecture](docs/ARCHITECTURE.md)
+
+</div>
+
+## Performance at a glance
+
+Previously recorded local benchmark and test results, as documented in this repository:
+
+| Measure | Result |
+|---|---:|
+| Concurrent booking requests | 100 |
+| Successful bookings for the same slot | 1 |
+| Expected conflict responses | 99 |
+| Unexpected benchmark errors | 0 |
+| Automated tests passed | 48/48 |
+| Redis warm-cache p95 latency | 15.46 ms → 3.49 ms (77.4% lower) |
+
+These results describe the recorded test environment, not a production capacity guarantee. The deployed API is documented as using Render, MongoDB Atlas and managed Redis. Availability may vary because the free instance can sleep; background workers were tested locally, and demo slots need replenishment.
+
+## Overview
+
 
 A backend-focused software engineering portfolio project for booking one-hour home-service appointments. Built with Node.js, Express, MongoDB, Redis, BullMQ, Jest and Docker.
 
@@ -188,11 +198,11 @@ See docs/ARCHITECTURE.md for more details and docs/INTERVIEW.md for questions to
 
 To run outside Docker, install dependencies with npm ci, set MONGO_URI to a reachable MongoDB replica set (e.g. your authenticated managed database), REDIS_URL to a reachable Redis server, and JWT_SECRET to a strong random value. Start `npm start` and `npm run worker` in separate terminals. The Compose connection hostnames mongo and redis work **only inside Compose**; do not copy them into a native Windows process.
 
-For a live deployment, configure a Docker web service with the runtime image, a separate background worker using `npm run worker`, and managed MongoDB replica set and Redis. Set environment variables as secrets, use TLS connections, network access controls, backups, suitable trust-proxy settings, HTTPS and production logging. Provision the initial admin through a controlled one-off script (the demo seed is intentionally disabled when NODE_ENV=production). Do not expose demo passwords or local infrastructure. Hosting account, plans, credentials, public URL and production provisioning must be configured and verified by the project owner. No live cloud service is created by this archive.
+For a live deployment, configure a Docker web service with the runtime image, a separate background worker using `npm run worker`, and managed MongoDB replica set and Redis. Set environment variables as secrets, use TLS connections, network access controls, backups, suitable trust-proxy settings, HTTPS and production logging. Provision the initial admin through a controlled one-off script (the demo seed is intentionally disabled when NODE_ENV=production). Do not expose demo passwords or local infrastructure. Hosting account, plans, credentials, public URL and production provisioning must be configured and verified by the project owner. The source archive itself does not provision cloud resources. The documented demo links above refer to the separate deployed instance.
 
 ## What is intentionally not included
 
-A customer-facing frontend, genuine payment processing, external email/SMS delivery, worker payouts, refunds, geographic routing, variable slot duration, production multi-instance rate limiting, formal security audit, real user traffic and a public hosting URL are outside this initial backend scope. Swagger is the interactive demo. Production readiness is not certified; it requires operational review, auth hardening and real load/security tests.
+A customer-facing frontend, genuine payment processing, external email/SMS delivery, worker payouts, refunds, geographic routing, variable slot duration, production multi-instance rate limiting, formal security audit, and real user traffic are outside this initial backend scope. Swagger is the interactive demo. Production readiness is not certified; it requires operational review, auth hardening and real load/security tests.
 
 ## Resume rule
 
